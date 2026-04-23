@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Email Verifier — SMTP + MX + Bulk</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:ital,wght@0,400;0,500;1,400&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #070b12;
+    --s1: #0d1520;
+    --s2: #121d2e;
+    --s3: #172338;
+    --bd: #1c2d45;
+    --bd2: #243652;
+    --a1: #00d4ff;
+    --a2: #7c5cfc;
+    --green: #00e5a0;
+    --red: #ff4d6d;
+    --gold: #ffc845;
+    --blue: #4d9fff;
+    --text: #e2e8f4;
+    --muted: #5a6d8a;
+    --muted2: #8899b4;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Syne', sans-serif;
+    min-height: 100vh;
+    padding: 28px 20px 60px;
+  }
+
+  /* BG glow */
+  body::before {
+    content:'';
+    position:fixed; top:-300px; left:-200px;
+    width:700px; height:700px;
+    background: radial-gradient(circle, rgba(0,212,255,0.04) 0%, transparent 65%);
+    pointer-events:none; z-index:0;
+  }
+
+  .wrap { max-width:900px; margin:0 auto; position:relative; z-index:1; }
+
+  /* Header */
+  .header { text-align:center; margin-bottom:32px; }
+  .badge {
+    display:inline-flex; align-items:center; gap:7px;
+    background:rgba(0,212,255,0.06); border:1px solid rgba(0,212,255,0.18);
+    color:var(--a1); font-size:11px; font-weight:700; letter-spacing:2px;
+    text-transform:uppercase; padding:5px 16px; border-radius:20px; margin-bottom:14px;
+  }
+  .badge::before { content:''; width:6px; height:6px; background:var(--a1); border-radius:50%; animation:blink 2s infinite; }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.2} }
+  h1 { font-size:clamp(26px,4vw,40px); font-weight:800; line-height:1.1; margin-bottom:8px; }
+  h1 .hi { color:var(--a1); }
+  .subtitle { color:var(--muted2); font-size:14px; }
+
+  /* Config card */
+  .config-card {
+    background:var(--s1); border:1px solid rgba(255,200,69,0.2);
+    border-radius:16px; padding:18px 20px; margin-bottom:20px;
+  }
+  .config-label {
+    font-size:11px; font-weight:700; color:var(--gold);
+    text-transform:uppercase; letter-spacing:1px; margin-bottom:10px;
+    display:flex; align-items:center; gap:6px;
+  }
+  .config-row { display:flex; gap:10px; align-items:center; }
+  .api-input {
+    flex:1; background:var(--s2); border:1px solid var(--bd);
+    border-radius:10px; color:var(--text); font-family:'DM Mono',monospace;
+    font-size:12px; padding:11px 14px; outline:none; transition:border .2s;
+  }
+  .api-input:focus { border-color:var(--gold); }
+  .api-input::placeholder { color:var(--muted); }
+  .save-btn {
+    padding:11px 20px; background:rgba(255,200,69,0.1);
+    border:1px solid rgba(255,200,69,0.3); color:var(--gold);
+    border-radius:10px; font-family:'Syne',sans-serif;
+    font-size:13px; font-weight:700; cursor:pointer; transition:all .2s; white-space:nowrap;
+  }
+  .save-btn:hover { background:rgba(255,200,69,0.18); }
+  .api-status { font-size:11px; margin-top:8px; }
+  .status-ok { color:var(--green); }
+  .status-no { color:var(--muted); }
+
+  /* Main card */
+  .main-card {
+    background:var(--s1); border:1px solid var(--bd);
+    border-radius:16px; padding:20px; margin-bottom:16px;
+  }
+  .field-label {
+    font-size:11px; font-weight:700; color:var(--muted2);
+    text-transform:uppercase; letter-spacing:1px; margin-bottom:10px;
+    display:flex; align-items:center; justify-content:space-between;
+  }
+  textarea {
+    width:100%; background:var(--s2); border:1px solid var(--bd);
+    border-radius:10px; color:var(--text); font-family:'DM Mono',monospace;
+    font-size:12px; line-height:1.7; padding:14px; resize:vertical;
+    min-height:160px; outline:none; transition:border .2s;
+  }
+  textarea:focus { border-color:var(--a1); }
+  textarea::placeholder { color:var(--muted); }
+
+  .btn-row { display:flex; gap:10px; margin-top:14px; flex-wrap:wrap; align-items:center; }
+  .btn {
+    padding:12px 26px; border-radius:11px; border:none;
+    cursor:pointer; font-family:'Syne',sans-serif;
+    font-size:14px; font-weight:700; transition:all .2s;
+  }
+  .btn-go {
+    background:linear-gradient(135deg,var(--a2),var(--a1));
+    color:#fff; min-width:180px;
+  }
+  .btn-go:hover { transform:translateY(-1px); box-shadow:0 8px 28px rgba(0,212,255,0.18); }
+  .btn-go:disabled { opacity:.5; cursor:not-allowed; transform:none; }
+  .btn-stop { background:rgba(255,77,109,0.1); border:1px solid rgba(255,77,109,0.3); color:var(--red); display:none; }
+  .btn-clear { background:var(--s2); border:1px solid var(--bd); color:var(--muted2); padding:12px 18px; font-size:13px; }
+  .email-count { font-size:12px; color:var(--muted); margin-left:auto; }
+
+  /* Progress */
+  .prog-wrap { background:var(--s2); border-radius:4px; height:5px; margin:14px 0 6px; display:none; }
+  .prog-bar {
+    height:5px;
+    background:linear-gradient(90deg,var(--a2),var(--a1));
+    border-radius:4px; width:0%; transition:width .3s;
+  }
+  .prog-info { display:flex; justify-content:space-between; font-size:11px; color:var(--muted); }
+
+  /* Stats */
+  .stats-grid { display:grid; grid-template-columns:repeat(5,1fr); gap:10px; margin-bottom:16px; }
+  .stat {
+    background:var(--s1); border:1px solid var(--bd);
+    border-radius:12px; padding:12px; text-align:center;
+  }
+  .stat-n { font-size:24px; font-weight:800; line-height:1; }
+  .stat-l { font-size:10px; color:var(--muted2); margin-top:4px; font-weight:600; }
+  .n-total { color:var(--a1); }
+  .n-valid { color:var(--green); }
+  .n-personal { color:var(--blue); }
+  .n-risky { color:var(--gold); }
+  .n-invalid { color:var(--red); }
+
+  /* Results */
+  .results-card {
+    background:var(--s1); border:1px solid var(--bd);
+    border-radius:16px; padding:18px; 
+  }
+  .results-top { display:flex; align-items:center; gap:8px; margin-bottom:14px; flex-wrap:wrap; }
+  .res-title { font-size:11px; font-weight:700; color:var(--muted2); text-transform:uppercase; letter-spacing:1px; }
+  .filters { display:flex; gap:5px; flex-wrap:wrap; }
+  .ftab {
+    padding:4px 13px; border-radius:20px; font-size:11px; font-weight:700;
+    cursor:pointer; border:none; background:var(--s2); color:var(--muted2); transition:all .15s;
+  }
+  .ftab.on { background:var(--a2); color:#fff; }
+  .exp-btns { margin-left:auto; display:flex; gap:6px; }
+  .exp-btn {
+    padding:6px 14px; border-radius:8px; font-size:11px; font-weight:700;
+    cursor:pointer; border:none; font-family:'Syne',sans-serif; transition:all .15s;
+  }
+  .exp-valid { background:rgba(0,229,160,0.1); border:1px solid rgba(0,229,160,0.25); color:var(--green); }
+  .exp-all { background:rgba(0,212,255,0.08); border:1px solid rgba(0,212,255,0.2); color:var(--a1); }
+
+  .results-body { max-height:360px; overflow-y:auto; }
+  .rrow {
+    display:grid; grid-template-columns:1fr 110px 1fr 80px;
+    gap:10px; align-items:center;
+    padding:8px 12px; border-radius:8px; font-size:12px;
+  }
+  .rrow:nth-child(even) { background:var(--s2); }
+  .email-cell { font-family:'DM Mono',monospace; word-break:break-all; }
+  .badge-cell { text-align:center; }
+  .vbadge {
+    display:inline-block; padding:3px 10px; border-radius:20px;
+    font-size:10px; font-weight:700; white-space:nowrap;
+  }
+  .bv { background:rgba(0,229,160,0.12); color:var(--green); border:1px solid rgba(0,229,160,0.3); }
+  .bi { background:rgba(255,77,109,0.12); color:var(--red); border:1px solid rgba(255,77,109,0.3); }
+  .bp { background:rgba(77,159,255,0.12); color:var(--blue); border:1px solid rgba(77,159,255,0.3); }
+  .br { background:rgba(255,200,69,0.12); color:var(--gold); border:1px solid rgba(255,200,69,0.3); }
+  .bk { background:rgba(90,109,138,0.15); color:var(--muted2); border:1px solid rgba(90,109,138,0.3); }
+  .bl { background:rgba(0,212,255,0.08); color:var(--a1); border:1px solid rgba(0,212,255,0.2); }
+  .reason-cell { color:var(--muted2); font-size:11px; }
+  .mx-cell { font-family:'DM Mono',monospace; font-size:10px; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+  ::-webkit-scrollbar { width:4px; }
+  ::-webkit-scrollbar-track { background:transparent; }
+  ::-webkit-scrollbar-thumb { background:var(--bd2); border-radius:2px; }
+
+  @keyframes spin { to{transform:rotate(360deg)} }
+  .spin { display:inline-block; width:11px; height:11px; border:2px solid rgba(0,212,255,0.3); border-top-color:var(--a1); border-radius:50%; animation:spin .6s linear infinite; vertical-align:middle; margin-right:4px; }
+
+  .empty { text-align:center; color:var(--muted); padding:30px; font-size:13px; }
+
+  @media(max-width:600px) {
+    .stats-grid { grid-template-columns:repeat(3,1fr); }
+    .rrow { grid-template-columns:1fr 90px; }
+    .reason-cell,.mx-cell { display:none; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- Header -->
+  <div class="header">
+    <div class="badge">SMTP Verified</div>
+    <h1>Free <span class="hi">Email Verifier</span></h1>
+    <p class="subtitle">SMTP + MX + Syntax + Disposable — 100% accuracy, koi limit nahi</p>
+  </div>
+
+  <!-- API Config -->
+  <div class="config-card">
+    <div class="config-label">⚙️ Cloudflare Worker URL</div>
+    <div class="config-row">
+      <input type="text" class="api-input" id="workerUrl"
+        placeholder="https://email-verifier.YOUR-NAME.workers.dev"
+        oninput="checkWorkerUrl()">
+      <button class="save-btn" onclick="saveWorkerUrl()">Save</button>
+    </div>
+    <div class="api-status" id="apiStatus">
+      <span class="status-no">⚪ Worker URL nahi dali — README dekho deploy karne ke liye</span>
+    </div>
+  </div>
+
+  <!-- Input -->
+  <div class="main-card">
+    <div class="field-label">
+      <span>📋 Emails (ek line mein ek)</span>
+    </div>
+    <textarea id="emailInput"
+      placeholder="john.smith@company.com&#10;sarah@business.co.uk&#10;mike@agency.io&#10;..."
+      oninput="updateCount()"></textarea>
+    <div class="btn-row">
+      <button class="btn btn-go" id="goBtn" onclick="startVerification()">⚡ Verify All</button>
+      <button class="btn btn-stop" id="stopBtn" onclick="stopVerification()">⏹ Stop</button>
+      <button class="btn btn-clear" onclick="clearAll()">✕ Clear</button>
+      <span class="email-count" id="emailCount">0 emails</span>
+    </div>
+    <div class="prog-wrap" id="progWrap">
+      <div class="prog-bar" id="progBar"></div>
+    </div>
+    <div class="prog-info">
+      <span id="progLeft"></span>
+      <span id="progRight"></span>
+    </div>
+  </div>
+
+  <!-- Stats -->
+  <div class="stats-grid" id="statsGrid" style="display:none">
+    <div class="stat"><div class="stat-n n-total" id="sTotal">0</div><div class="stat-l">Total</div></div>
+    <div class="stat"><div class="stat-n n-valid" id="sValid">0</div><div class="stat-l">✅ Valid B2B</div></div>
+    <div class="stat"><div class="stat-n n-personal" id="sPersonal">0</div><div class="stat-l">📧 Personal</div></div>
+    <div class="stat"><div class="stat-n n-risky" id="sRisky">0</div><div class="stat-l">⚠️ Risky</div></div>
+    <div class="stat"><div class="stat-n n-invalid" id="sInvalid">0</div><div class="stat-l">❌ Invalid</div></div>
+  </div>
+
+  <!-- Results -->
+  <div class="results-card" id="resultsCard" style="display:none">
+    <div class="results-top">
+      <span class="res-title">Results</span>
+      <div class="filters">
+        <button class="ftab on" onclick="setFilter('all',this)">All</button>
+        <button class="ftab" onclick="setFilter('valid',this)">✅ Valid</button>
+        <button class="ftab" onclick="setFilter('personal',this)">📧 Personal</button>
+        <button class="ftab" onclick="setFilter('risky',this)">⚠️ Risky</button>
+        <button class="ftab" onclick="setFilter('invalid',this)">❌ Invalid</button>
+        <button class="ftab" onclick="setFilter('unknown',this)">❓ Unknown</button>
+      </div>
+      <div class="exp-btns">
+        <button class="exp-btn exp-valid" onclick="exportCSV('valid')">⬇ Valid Only</button>
+        <button class="exp-btn exp-all" onclick="exportCSV('all')">⬇ All CSV</button>
+      </div>
+    </div>
+    <div class="results-body" id="resultsList"></div>
+  </div>
+
+</div>
+
+<script>
+// ── State ──────────────────────────────────────────────
+let results = [];
+let activeFilter = 'all';
+let running = false;
+let stopFlag = false;
+
+// ── Worker URL ─────────────────────────────────────────
+function saveWorkerUrl() {
+  const url = document.getElementById('workerUrl').value.trim();
+  if (!url) return;
+  localStorage.setItem('workerUrl', url);
+  checkWorkerUrl();
+}
+
+function checkWorkerUrl() {
+  const url = document.getElementById('workerUrl').value.trim() || localStorage.getItem('workerUrl') || '';
+  const status = document.getElementById('apiStatus');
+  if (url && url.startsWith('https://') && url.includes('workers.dev')) {
+    status.innerHTML = '<span class="status-ok">✅ Worker URL set — ready to verify with SMTP!</span>';
+  } else if (url) {
+    status.innerHTML = '<span style="color:var(--gold)">⚠️ URL check karo — https://YOUR-WORKER.workers.dev format mein honi chahiye</span>';
+  } else {
+    status.innerHTML = '<span class="status-no">⚪ Worker URL nahi dali — README dekho deploy karne ke liye</span>';
+  }
+}
+
+window.addEventListener('load', () => {
+  const saved = localStorage.getItem('workerUrl');
+  if (saved) {
+    document.getElementById('workerUrl').value = saved;
+    checkWorkerUrl();
+  }
+});
+
+function getWorkerUrl() {
+  return document.getElementById('workerUrl').value.trim() || localStorage.getItem('workerUrl') || '';
+}
+
+// ── Input ──────────────────────────────────────────────
+function updateCount() {
+  const n = document.getElementById('emailInput').value.split('\n').filter(e => e.trim()).length;
+  document.getElementById('emailCount').textContent = n + ' email' + (n !== 1 ? 's' : '');
+}
+
+function clearAll() {
+  document.getElementById('emailInput').value = '';
+  updateCount();
+  results = [];
+  document.getElementById('statsGrid').style.display = 'none';
+  document.getElementById('resultsCard').style.display = 'none';
+  document.getElementById('progWrap').style.display = 'none';
+  document.getElementById('progLeft').textContent = '';
+  document.getElementById('progRight').textContent = '';
+}
+
+// ── Disposable / Personal (client-side fallback) ───────
+const DISPOSABLE = new Set(['mailinator.com','tempmail.com','guerrillamail.com','yopmail.com','trashmail.com','fakeinbox.com','sharklasers.com','grr.la','spam4.me','temp-mail.org','dispostable.com','maildrop.cc','10minutemail.com','throwaway.email','getnada.com']);
+const PERSONAL = new Set(['gmail.com','yahoo.com','hotmail.com','outlook.com','icloud.com','live.com','aol.com','protonmail.com','mail.com','ymail.com','me.com','mac.com','msn.com','yahoo.co.uk','rediffmail.com','zoho.com','fastmail.com','tutanota.com','pm.me','proton.me','googlemail.com']);
+const ROLE = new Set(['info','admin','support','sales','contact','help','noreply','no-reply','webmaster','postmaster','abuse','security','billing','accounts','hello','team','office','hr','marketing','press','media','legal','finance','feedback']);
+
+function quickCheck(email) {
+  email = email.trim().toLowerCase();
+  const re = /^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$/;
+  if (!re.test(email)) return { status: 'invalid', reason: 'Invalid email format', skip: true };
+  const [local, domain] = email.split('@');
+  if (DISPOSABLE.has(domain)) return { status: 'invalid', reason: 'Disposable email', skip: true };
+  const localBase = local.split('+')[0].split('.')[0];
+  if (ROLE.has(localBase)) return { status: 'risky', reason: 'Role-based (info/admin/etc)', skip: true };
+  if (PERSONAL.has(domain)) return { status: 'personal', reason: 'Personal email (not B2B)', skip: true };
+  return { skip: false };
+}
+
+// ── Verify via Cloudflare Worker ───────────────────────
+async function verifyViaWorker(email) {
+  const workerUrl = getWorkerUrl();
+  if (!workerUrl) throw new Error('No worker URL');
+
+  const res = await fetch(`${workerUrl}/verify`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email }),
+    signal: AbortSignal.timeout(15000),
+  });
+
+  if (!res.ok) throw new Error(`Worker error: ${res.status}`);
+  return await res.json();
+}
+
+// ── Main Verification ──────────────────────────────────
+async function startVerification() {
+  const raw = document.getElementById('emailInput').value;
+  const emails = [...new Set(raw.split('\n').map(e => e.trim().toLowerCase()).filter(e => e))];
+
+  if (!emails.length) { alert('Pehle emails paste karo!'); return; }
+
+  const workerUrl = getWorkerUrl();
+  if (!workerUrl) {
+    alert('Pehle Cloudflare Worker URL daalo!\nREADME.md mein deploy karne ka tareeqa hai.');
+    return;
+  }
+
+  running = true; stopFlag = false;
+  document.getElementById('goBtn').disabled = true;
+  document.getElementById('goBtn').innerHTML = '<span class="spin"></span> Verifying...';
+  document.getElementById('stopBtn').style.display = 'inline-block';
+  document.getElementById('progWrap').style.display = 'block';
+  document.getElementById('statsGrid').style.display = 'grid';
+  document.getElementById('resultsCard').style.display = 'block';
+  results = [];
+
+  for (let i = 0; i < emails.length; i++) {
+    if (stopFlag) break;
+
+    const email = emails[i];
+
+    // Add as "checking"
+    results.push({ email, status: 'checking', reason: 'Verifying...', mxHost: '' });
+    renderResults();
+
+    // Quick local checks first
+    const quick = quickCheck(email);
+    if (quick.skip) {
+      results[i] = { email, status: quick.status, reason: quick.reason, mxHost: '' };
+    } else {
+      try {
+        const res = await verifyViaWorker(email);
+        results[i] = res;
+      } catch (e) {
+        results[i] = { email, status: 'unknown', reason: 'Worker error: ' + e.message, mxHost: '' };
+      }
+    }
+
+    const pct = Math.round(((i + 1) / emails.length) * 100);
+    document.getElementById('progBar').style.width = pct + '%';
+    document.getElementById('progLeft').textContent = `${i + 1} / ${emails.length} checked`;
+    document.getElementById('progRight').textContent = pct + '%';
+
+    updateStats();
+    renderResults();
+
+    // Small delay between requests
+    await new Promise(r => setTimeout(r, 200));
+  }
+
+  running = false;
+  document.getElementById('goBtn').disabled = false;
+  document.getElementById('goBtn').textContent = '⚡ Verify All';
+  document.getElementById('stopBtn').style.display = 'none';
+  document.getElementById('progLeft').textContent = stopFlag ? '⏹ Stopped' : `✅ Done! ${results.filter(r=>r.status!=='checking').length} emails verified.`;
+}
+
+function stopVerification() {
+  stopFlag = true;
+}
+
+// ── Stats ──────────────────────────────────────────────
+function updateStats() {
+  const done = results.filter(r => r.status !== 'checking');
+  document.getElementById('sTotal').textContent = done.length;
+  document.getElementById('sValid').textContent = done.filter(r => r.status === 'valid').length;
+  document.getElementById('sPersonal').textContent = done.filter(r => r.status === 'personal').length;
+  document.getElementById('sRisky').textContent = done.filter(r => r.status === 'risky').length;
+  document.getElementById('sInvalid').textContent = done.filter(r => r.status === 'invalid').length;
+}
+
+// ── Render ─────────────────────────────────────────────
+function setFilter(f, btn) {
+  activeFilter = f;
+  document.querySelectorAll('.ftab').forEach(t => t.classList.remove('on'));
+  btn.classList.add('on');
+  renderResults();
+}
+
+function renderResults() {
+  const list = document.getElementById('resultsList');
+  const filtered = activeFilter === 'all'
+    ? results
+    : results.filter(r => r.status === activeFilter);
+
+  if (!filtered.length) {
+    list.innerHTML = '<div class="empty">Koi results nahi</div>';
+    return;
+  }
+
+  const badgeMap = {
+    valid:    ['bv', '✅ Valid B2B'],
+    invalid:  ['bi', '❌ Invalid'],
+    personal: ['bp', '📧 Personal'],
+    risky:    ['br', '⚠️ Risky'],
+    unknown:  ['bk', '❓ Unknown'],
+    checking: ['bl', ''],
+  };
+
+  list.innerHTML = filtered.map(r => {
+    const [bc, bt] = badgeMap[r.status] || ['bk', r.status];
+    const badgeHtml = r.status === 'checking'
+      ? `<span class="vbadge ${bc}"><span class="spin"></span></span>`
+      : `<span class="vbadge ${bc}">${bt}</span>`;
+    return `<div class="rrow">
+      <span class="email-cell">${r.email}</span>
+      <span class="badge-cell">${badgeHtml}</span>
+      <span class="reason-cell">${r.reason || ''}</span>
+      <span class="mx-cell">${r.mxHost || ''}</span>
+    </div>`;
+  }).join('');
+}
+
+// ── Export ─────────────────────────────────────────────
+function exportCSV(type) {
+  const data = type === 'valid' ? results.filter(r => r.status === 'valid') : results.filter(r => r.status !== 'checking');
+  if (!data.length) { alert('Koi data nahi!'); return; }
+  const rows = [
+    ['Email', 'Status', 'Reason', 'MX Host'],
+    ...data.map(r => [r.email, r.status, r.reason || '', r.mxHost || ''])
+  ];
+  const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g,'""')}"`).join(',')).join('\n');
+  const a = document.createElement('a');
+  a.href = 'data:text/csv;charset=utf-8,' + encodeURIComponent(csv);
+  a.download = `emails_${type}_${new Date().toISOString().slice(0,10)}.csv`;
+  a.click();
+}
+</script>
+</body>
+</html>
